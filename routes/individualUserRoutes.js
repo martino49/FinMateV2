@@ -1152,6 +1152,8 @@ router.get('/budgets', asyncHandler(async (req, res) => {
       currentPage: 'budgets',
       budgets: budgetsWithSpent,
       notificationCount: 0,
+      success: false,
+      message: '',
       error: 'Unable to load budget calculations'
     });
   }

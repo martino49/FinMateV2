@@ -1070,7 +1070,9 @@ router.post('/permissions/delete/:id', async (req, res) => {
 // System Settings
 router.get('/system-settings', async (req, res) => {
   try {
-    const [settings] = await db.pool.execute('SELECT * FROM system_settings ORDER BY category, name');
+    const [settings] = await db.pool.execute(
+      'SELECT setting_key AS name, setting_value AS value, COALESCE(description, \'General\') AS category, description FROM system_settings ORDER BY description, setting_key'
+    );
     
     const settingsByCategory = {};
     settings.forEach(setting => {
@@ -1095,6 +1097,7 @@ router.get('/system-settings', async (req, res) => {
       user: req.user,
       currentPage: 'system-settings',
       settings: {},
+      success: null,
       error: 'Failed to load system settings'
     });
   }
@@ -1107,7 +1110,7 @@ router.post('/system-settings/update', async (req, res) => {
     
     for (const [key, value] of Object.entries(settings)) {
       await db.pool.execute(
-        'UPDATE system_settings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE name = ?',
+        'UPDATE system_settings SET setting_value = ?, updated_at = CURRENT_TIMESTAMP WHERE setting_key = ?',
         [value, key]
       );
     }
@@ -1140,7 +1143,7 @@ router.get('/system-logs', async (req, res) => {
     }
 
     if (search) {
-      baseQuery += ' AND (message LIKE ? OR context LIKE ?)';
+      baseQuery += ' AND (message LIKE ? OR source LIKE ?)';
       const searchTerm = `%${search}%`;
       queryParams.push(searchTerm, searchTerm);
     }
@@ -1192,6 +1195,7 @@ router.get('/system-logs', async (req, res) => {
         hasNext: false
       },
       filters: {},
+      success: null,
       error: 'Failed to load system logs'
     });
   }

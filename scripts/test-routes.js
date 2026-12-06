@@ -15,9 +15,9 @@ const BASE = 'http://localhost:3000';
 const USERS = {
   superAdmin: { email: 'superadmin@finmate.com', password: 'admin123' },
   admin: { email: 'admin@finmate.com', password: 'admin123' },
-  teamLeader: { email: 'teamleader@finmate.com', password: 'admin123' },
+  teamLeader: { email: 'teamlead@finmate.com', password: 'admin123' },
   teamMember: { email: 'teammember@finmate.com', password: 'admin123' },
-  individualUser: { email: 'user1@finmate.com', password: 'password123' },
+  individualUser: { email: 'user1@finmate.com', password: 'admin123' },
 };
 
 const ROUTES = {

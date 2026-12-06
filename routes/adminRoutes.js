@@ -1351,7 +1351,7 @@ router.post('/notifications/clear-all', async (req, res) => {
 
 // System Settings (Super Admin only)
 router.get('/system-settings', async (req, res) => {
-  if (req.user.role !== 'super_admin') {
+  if (req.user.role_name !== 'super_admin') {
     return res.redirect('/admin/dashboard?error=Access denied');
   }
   
@@ -1365,7 +1365,7 @@ router.get('/system-settings', async (req, res) => {
 
 // Role Management (Super Admin only)
 router.get('/role-management', async (req, res) => {
-  if (req.user.role !== 'super_admin') {
+  if (req.user.role_name !== 'super_admin') {
     return res.redirect('/admin/dashboard?error=Access denied');
   }
   
@@ -1380,7 +1380,7 @@ router.get('/role-management', async (req, res) => {
 
 // Database Tools (Super Admin only)
 router.get('/database', async (req, res) => {
-  if (req.user.role !== 'super_admin') {
+  if (req.user.role_name !== 'super_admin') {
     return res.redirect('/admin/dashboard?error=Access denied');
   }
   

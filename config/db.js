@@ -33,6 +33,13 @@ const dbConfig = {
 
 const pool = mysql.createPool(dbConfig);
 
+// MySQL 8 rejects placeholders in LIMIT/OFFSET under the prepared protocol
+// (ER_WRONG_ARGUMENTS). Those statements are sent as text protocol instead,
+// where mysql2 escapes the parameters itself.
+const preparedLimitUnsupported = (sql) => /\b(?:LIMIT|OFFSET)\s+\?/i.test(sql);
+const poolExecute = pool.execute.bind(pool);
+pool.execute = (sql, params) => (preparedLimitUnsupported(sql) ? pool.query(sql, params) : poolExecute(sql, params));
+
 // Query helper
 const query = async (sql, params = []) => {
   try {
@@ -78,12 +85,18 @@ const initDatabase = async () => {
     // console.log('Initializing database tables...');
 
     if (!isProduction) {
-      try {
-        await execute(`CREATE DATABASE IF NOT EXISTS \`${dbConfig.database}\``);
-        // console.log(`Database ${dbConfig.database} ready`);
-      } catch {
-        console.log('ℹ️ Database already exists or creation not needed');
-      }
+      // The pool is bound to dbConfig.database, so it cannot even connect when
+      // that database does not exist yet; bootstrap it without selecting one.
+      const bootstrap = await mysql.createConnection({
+        host: dbConfig.host,
+        user: dbConfig.user,
+        password: dbConfig.password,
+        port: dbConfig.port
+      });
+      await bootstrap.query(
+        `CREATE DATABASE IF NOT EXISTS \`${dbConfig.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+      );
+      await bootstrap.end();
     }
 
     // === Tables Creation Section ===
@@ -99,6 +112,8 @@ const initDatabase = async () => {
       id INT AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(100) UNIQUE NOT NULL,
       description TEXT,
+      category VARCHAR(100),
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`);
 
@@ -142,10 +157,12 @@ const initDatabase = async () => {
     await execute(`CREATE TABLE IF NOT EXISTS expenses (
       id INT AUTO_INCREMENT PRIMARY KEY,
       user_id INT NOT NULL,
+      team_id INT NULL,
       amount DECIMAL(10,2) NOT NULL,
       description TEXT,
       category VARCHAR(100),
       date DATE NOT NULL,
+      status ENUM('pending','approved','rejected') DEFAULT 'pending',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id)
     )`);
@@ -166,13 +183,14 @@ const initDatabase = async () => {
     await execute(`CREATE TABLE IF NOT EXISTS budgets (
       id INT AUTO_INCREMENT PRIMARY KEY,
       user_id INT NOT NULL,
+      team_id INT NULL,
       title VARCHAR(255) NOT NULL,
       category VARCHAR(100),
       amount DECIMAL(10,2) NOT NULL,
       description TEXT,
       start_date DATE,
       end_date DATE,
-      period ENUM('monthly','weekly','yearly','custom') DEFAULT 'monthly',
+      period ENUM('daily','weekly','monthly','yearly','custom','month','year') DEFAULT 'monthly',
       status ENUM('active','inactive','completed') DEFAULT 'active',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -186,7 +204,8 @@ const initDatabase = async () => {
       description TEXT,
       category VARCHAR(100),
       planned_date DATE NOT NULL,
-      status ENUM('pending','paid','cancelled') DEFAULT 'pending',
+      recurrence ENUM('none','once','daily','weekly','monthly','yearly') DEFAULT 'none',
+      status ENUM('planned','pending','in_progress','completed','cancelled','paid') DEFAULT 'planned',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id)
@@ -207,44 +226,53 @@ const initDatabase = async () => {
     await execute(`CREATE TABLE IF NOT EXISTS incomes (
       id INT AUTO_INCREMENT PRIMARY KEY,
       user_id INT NOT NULL,
+      title VARCHAR(255),
       amount DECIMAL(10,2) NOT NULL,
       description TEXT,
       category VARCHAR(100),
       source VARCHAR(100),
-      date DATE NOT NULL,
-      status ENUM('active','inactive') DEFAULT 'active',
+      received_date DATE,
+      date DATE,
+      status ENUM('cleared','pending','received','active','inactive') DEFAULT 'cleared',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id)
     )`);
 
-    // Planned purchases table
+    // Planned purchases table (per-user wish list; status is a done flag)
     await execute(`CREATE TABLE IF NOT EXISTS planned_purchases (
       id INT AUTO_INCREMENT PRIMARY KEY,
       user_id INT NOT NULL,
-      name VARCHAR(255) NOT NULL,
-      amount DECIMAL(10,2) NOT NULL,
+      name VARCHAR(255),
+      title VARCHAR(255),
+      amount DECIMAL(10,2),
+      planned_amount DECIMAL(10,2),
+      quantity INT DEFAULT 1,
       description TEXT,
       category VARCHAR(100),
       due_date DATE,
-      status ENUM('pending','purchased','cancelled') DEFAULT 'pending',
+      period VARCHAR(50),
+      status TINYINT(1) DEFAULT 0,
       priority ENUM('low','medium','high') DEFAULT 'medium',
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id)
     )`);
 
-    // User settings table
+    // User settings table (key/value rows, one row per setting per user)
     await execute(`CREATE TABLE IF NOT EXISTS user_settings (
       id INT AUTO_INCREMENT PRIMARY KEY,
-      user_id INT UNIQUE NOT NULL,
+      user_id INT NOT NULL,
+      setting_key VARCHAR(100) NOT NULL DEFAULT 'general',
+      setting_value TEXT,
       currency VARCHAR(10) DEFAULT 'USD',
       theme VARCHAR(20) DEFAULT 'light',
       notifications_enabled BOOLEAN DEFAULT TRUE,
       email_notifications BOOLEAN DEFAULT FALSE,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      FOREIGN KEY (user_id) REFERENCES users(id)
+      UNIQUE KEY uniq_user_setting (user_id, setting_key),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )`);
 
     // Audit logs table
@@ -252,6 +280,7 @@ const initDatabase = async () => {
       id INT AUTO_INCREMENT PRIMARY KEY,
       user_id INT,
       action VARCHAR(100) NOT NULL,
+      description TEXT,
       entity_type VARCHAR(50),
       entity_id INT,
       old_values JSON,
@@ -282,21 +311,70 @@ const initDatabase = async () => {
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )`);
 
-    // === Add Missing Columns to Existing Tables ===
-    const addColumnIfMissing = async (table, column, definition) => {
-      try {
-        const [cols] = await pool.execute(`SHOW COLUMNS FROM \`${table}\` LIKE ?`, [column]);
-        if (cols.length === 0) {
-          await execute(`ALTER TABLE \`${table}\` ADD COLUMN ${column} ${definition}`);
-        }
-      } catch { /* skip */ }
+    // === Bring older databases up to the shape the app queries ===
+    const columnExists = async (table, column) => {
+      const [rows] = await pool.execute(
+        `SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+        [dbConfig.database, table, column]
+      );
+      return rows.length > 0;
     };
 
-    await addColumnIfMissing('expenses', 'status', "ENUM('pending','approved','rejected') DEFAULT 'pending' AFTER date");
-    await addColumnIfMissing('expenses', 'team_id', 'INT NULL AFTER user_id');
-    await addColumnIfMissing('planned_expenses', 'planned_date', 'DATE AFTER category');
-    await addColumnIfMissing('planned_expenses', 'recurrence', "ENUM('none','weekly','monthly','yearly') DEFAULT 'none' AFTER status");
-    await addColumnIfMissing('budgets', 'team_id', 'INT NULL AFTER user_id');
+    const addColumn = async (table, column, definition) => {
+      if (await columnExists(table, column)) return;
+      // DDL cannot take placeholders for identifiers; the text protocol is used so
+      // that statements such as SHOW COLUMNS ... LIKE ? work at all.
+      await pool.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
+    };
+
+    const changeColumn = async (table, column, definition) => {
+      if (await columnExists(table, column)) {
+        await pool.query(`ALTER TABLE \`${table}\` MODIFY COLUMN \`${column}\` ${definition}`);
+      }
+    };
+
+    await addColumn('expenses', 'status', "ENUM('pending','approved','rejected') DEFAULT 'pending' AFTER date");
+    await addColumn('expenses', 'team_id', 'INT NULL AFTER user_id');
+    await addColumn('budgets', 'team_id', 'INT NULL AFTER user_id');
+    await changeColumn('budgets', 'period', "ENUM('daily','weekly','monthly','yearly','custom','month','year') DEFAULT 'monthly'");
+    await changeColumn('budgets', 'title', 'VARCHAR(255) NULL');
+    await addColumn('planned_expenses', 'planned_date', 'DATE AFTER category');
+    await addColumn('planned_expenses', 'recurrence', "ENUM('none','once','daily','weekly','monthly','yearly') DEFAULT 'none' AFTER status");
+    await changeColumn('planned_expenses', 'status', "ENUM('planned','pending','in_progress','completed','cancelled','paid') DEFAULT 'planned'");
+    await addColumn('incomes', 'title', 'VARCHAR(255) AFTER user_id');
+    await addColumn('incomes', 'received_date', 'DATE AFTER source');
+    await changeColumn('incomes', 'status', "ENUM('cleared','pending','received','active','inactive') DEFAULT 'cleared'");
+    await changeColumn('incomes', 'date', 'DATE NULL');
+    await addColumn('planned_purchases', 'title', 'VARCHAR(255) AFTER user_id');
+    await addColumn('planned_purchases', 'planned_amount', 'DECIMAL(10,2) AFTER amount');
+    await addColumn('planned_purchases', 'quantity', 'INT DEFAULT 1 AFTER planned_amount');
+    await addColumn('planned_purchases', 'period', 'VARCHAR(50) AFTER quantity');
+    await changeColumn('planned_purchases', 'status', 'TINYINT(1) DEFAULT 0');
+    await changeColumn('planned_purchases', 'name', 'VARCHAR(255) NULL');
+    await addColumn('audit_logs', 'description', 'TEXT AFTER action');
+    await addColumn('permissions', 'category', 'VARCHAR(100) AFTER description');
+    await addColumn('user_settings', 'setting_key', "VARCHAR(100) NOT NULL DEFAULT 'general' AFTER user_id");
+    await addColumn('user_settings', 'setting_value', 'TEXT AFTER setting_key');
+
+    // user_settings must allow several settings per user: add the composite
+    // unique key first (the foreign key can use it, being leftmost on user_id),
+    // then drop the old single-column unique that overwrote each setting.
+    const [userSettingKeys] = await pool.execute(
+      `SELECT INDEX_NAME AS n, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS cols
+       FROM information_schema.STATISTICS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'user_settings'
+       GROUP BY INDEX_NAME`,
+      [dbConfig.database]
+    );
+    const hasComposite = userSettingKeys.some(k => k.cols === 'user_id,setting_key');
+    if (!hasComposite && (await columnExists('user_settings', 'setting_key'))) {
+      await pool.query('ALTER TABLE user_settings ADD UNIQUE KEY uniq_user_setting (user_id, setting_key)');
+    }
+    for (const key of userSettingKeys.filter(k => k.cols === 'user_id' && k.n !== 'PRIMARY')) {
+      if (key.n === 'uniq_user_setting') continue;
+      await pool.query(`ALTER TABLE user_settings DROP INDEX \`${key.n}\``);
+    }
 
     // === Default Data Section ===
     await execute(`INSERT IGNORE INTO roles (id,name,description) VALUES

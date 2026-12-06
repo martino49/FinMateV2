@@ -59,9 +59,9 @@ router.get('/teams', async (req, res) => {
       `SELECT t.*, u.username as leader_name, 
        (SELECT COUNT(*) FROM users WHERE team_id = t.id) as member_count
        FROM teams t 
-       LEFT JOIN users u ON t.team_leader_id = u.id 
+       LEFT JOIN users u ON t.team_leader_id = u.id
        WHERE t.team_leader_id = ?`,
-      [req.user.userId]
+      [req.user.id]
     );
     res.render('teamLeader/teams/index', {
       title: 'Team Management - FinMate',

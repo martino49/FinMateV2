@@ -65,6 +65,13 @@
     </style>
 </head>
 <body>
+    <%
+        const getActivityTypeLabel = (type) => ({ expense: 'Expense', budget: 'Budget', savings_goal: 'Savings Goal' }[type] || type);
+        const getActivityTypeColor = (type) => ({ expense: 'danger', budget: 'primary', savings_goal: 'success' }[type] || 'secondary');
+        const getStatusColor = (status) => ({ pending: 'warning', approved: 'success', rejected: 'danger', active: 'primary' }[status] || 'secondary');
+        const calculateTotalAmount = (rows) => (rows || []).reduce((sum, row) => sum + (parseFloat(row.amount) || 0), 0).toFixed(2);
+        const getActivityDays = (rows) => new Set((rows || []).map(row => String(row.activity_date || row.created_at || '').slice(0, 10))).size;
+    %>
     <%- include('../../partials/sidebar', { user: user, currentPage: 'users' }) %>
     <div class="fm-main">
         <nav class="fm-topbar">

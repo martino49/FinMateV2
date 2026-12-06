@@ -10,6 +10,7 @@ const compression = require('compression');
 const fs = require('fs');
 const db = require('./config/db');
 const { apiLimiter, authLimiter, sanitizeInput, extraHeaders } = require('./middlewares/securityMiddleware');
+const { errorHandler } = require('./middlewares/errorMiddleware');
 
 const app = express();
 
@@ -90,6 +91,9 @@ app.use((req, res) => {
   console.warn('404:', req.method, req.url);
   res.status(404).render('404', { title: 'Page Not Found', requestedUrl: req.url });
 });
+
+// Render thrown route errors through the error view instead of Express's default
+app.use(errorHandler);
 
 // Catch unhandled errors so server doesn't crash silently
 process.on('uncaughtException', (err) => {

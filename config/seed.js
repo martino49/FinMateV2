@@ -200,12 +200,16 @@ const seedDatabase = async () => {
 
   } catch (error) {
     console.error('Seeding failed:', error);
+    process.exitCode = 1;
   } finally {
-    process.exit();
+    process.exit(process.exitCode || 0);
   }
 };
 
 // Initialize database and run seeding
-db.initDatabase().then(() => {
-  seedDatabase();
-});
+db.initDatabase()
+  .then(() => seedDatabase())
+  .catch((error) => {
+    console.error('Database initialization failed before seeding:', error);
+    process.exit(1);
+  });

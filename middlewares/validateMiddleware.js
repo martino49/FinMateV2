@@ -14,18 +14,31 @@ const handleValidationErrors = (req, res, next) => {
       });
     }
 
-    req.flash('error', errorMessages[0]);
-    return res.redirect('back');
+    // No flash middleware is installed: send the visitor back with the message
+    // in the query string, which is what the pages read.
+    try {
+      const back = new URL(req.headers.referer || '/', `${req.protocol}://${req.get('host')}`);
+      back.searchParams.set('error', errorMessages[0]);
+      return res.redirect(back.pathname + back.search);
+    } catch {
+      return res.redirect('/?error=' + encodeURIComponent(errorMessages[0]));
+    }
   }
 
   next();
 };
 
-const validate = (validations) => {
+// Routes use both `validate` (bare, after the validator array) and
+// `validate([...])`. Calling it bare as middleware must still end the chain.
+const validate = (...args) => {
+  const [first] = args;
+  if (first && typeof first === 'object' && typeof first.header === 'function') {
+    const [req, res, next] = args;
+    return handleValidationErrors(req, res, next);
+  }
+  const validations = Array.isArray(first) ? first : [];
   return async (req, res, next) => {
-    console.log("Validate middleware started");
     await Promise.all(validations.map(validation => validation.run(req)));
-    console.log("Validation finished");
     handleValidationErrors(req, res, next);
   };
 };
