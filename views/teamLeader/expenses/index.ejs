@@ -6,9 +6,21 @@
     <title><%= title %></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .fm-stat-card {
+            border-radius: 15px;
+            border: none;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.05);
+        }
+        .badge-pill {
+            border-radius: 20px;
+            padding: 6px 12px;
+            font-weight: 500;
+        }
+    </style>
 </head>
 <body>
-    <%- include('../../partials/sidebar', { user: user, currentPage: 'expenses' }) %>
+    <%- include('../../partials/sidebar', { user: user, currentPage: 'expenses', notificationCount: typeof notificationCount !== 'undefined' ? notificationCount : 0 }) %>
     <div class="fm-main">
         <nav class="fm-topbar">
             <div class="fm-topbar-left">
@@ -17,23 +29,230 @@
                     <span class="fm-topbar-brand-text">FinMate</span>
                 </a>
                 <button class="fm-topbar-hamburger" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
-                <span class="fm-topbar-title">Expenses</span>
+                <span class="fm-topbar-title">Team Expenses</span>
             </div>
             <div class="fm-topbar-right">
+                <a href="/team-leader/notifications"><i class="fas fa-bell"></i></a>
                 <a href="/auth/logout" class="logout-link"><i class="fas fa-sign-out-alt"></i></a>
             </div>
         </nav>
 
         <!-- Page Content -->
         <div class="container-fluid py-4">
-            <div class="text-center py-5">
-                <i class="fas fa-receipt fa-3x text-muted mb-3"></i>
-                <h4 class="text-muted">Expenses</h4>
-                <p class="text-muted">No expenses to display.</p>
-            </div>
+
+            <!-- Alerts -->
+            <% if (typeof success !== 'undefined' && success) { %>
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    <i class="fas fa-check-circle me-2"></i><%= success %>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            <% } %>
+            <% if (typeof error !== 'undefined' && error) { %>
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <i class="fas fa-exclamation-triangle me-2"></i><%= error %>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            <% } %>
+
+            <!-- Selected expense (from /team-leader/expenses/view/:id) -->
+            <% if (typeof expense !== 'undefined' && expense) { %>
+                <div class="card fm-stat-card mb-4">
+                    <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-receipt text-primary me-2"></i>Expense #<%= expense.id %></h5>
+                        <a href="/team-leader/expenses" class="btn btn-sm btn-outline-secondary">Back to list</a>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-3">
+                                <small class="text-muted d-block">Member</small>
+                                <strong><%= expense.first_name %> <%= expense.last_name %></strong>
+                                <small class="text-muted d-block">@<%= expense.username %></small>
+                            </div>
+                            <div class="col-md-2">
+                                <small class="text-muted d-block">Amount</small>
+                                <strong>$<%= parseFloat(expense.amount).toFixed(2) %></strong>
+                            </div>
+                            <div class="col-md-2">
+                                <small class="text-muted d-block">Category</small>
+                                <strong><%= expense.category %></strong>
+                            </div>
+                            <div class="col-md-2">
+                                <small class="text-muted d-block">Date</small>
+                                <strong><%= new Date(expense.date).toLocaleDateString() %></strong>
+                            </div>
+                            <div class="col-md-3">
+                                <small class="text-muted d-block">Status</small>
+                                <span class="badge badge-pill bg-<%= expense.status === 'approved' ? 'success' : expense.status === 'rejected' ? 'danger' : 'warning' %>">
+                                    <%= expense.status %>
+                                </span>
+                            </div>
+                        </div>
+                        <p class="mt-3 mb-0 text-muted"><%= expense.description %></p>
+                    </div>
+                </div>
+            <% } %>
+
+            <% if (!teamId) { %>
+                <div class="alert alert-warning">
+                    <h5><i class="fas fa-exclamation-triangle me-2"></i>No Team Assigned</h5>
+                    <p class="mb-0">You are not assigned to lead any team, so there are no team expenses to review.</p>
+                </div>
+            <% } else { %>
+
+                <!-- Summary -->
+                <div class="row mb-4">
+                    <div class="col-xl-3 col-md-6 mb-3">
+                        <div class="card fm-stat-card"><div class="card-body">
+                            <h6 class="text-uppercase text-muted fw-bold">All Expenses</h6>
+                            <h2 class="mb-0 text-primary"><%= summary.total %></h2>
+                        </div></div>
+                    </div>
+                    <div class="col-xl-3 col-md-6 mb-3">
+                        <div class="card fm-stat-card"><div class="card-body">
+                            <h6 class="text-uppercase text-muted fw-bold">Pending</h6>
+                            <h2 class="mb-0 text-warning"><%= summary.pending %></h2>
+                        </div></div>
+                    </div>
+                    <div class="col-xl-3 col-md-6 mb-3">
+                        <div class="card fm-stat-card"><div class="card-body">
+                            <h6 class="text-uppercase text-muted fw-bold">Approved</h6>
+                            <h2 class="mb-0 text-success"><%= summary.approved %></h2>
+                        </div></div>
+                    </div>
+                    <div class="col-xl-3 col-md-6 mb-3">
+                        <div class="card fm-stat-card"><div class="card-body">
+                            <h6 class="text-uppercase text-muted fw-bold">Approved Spend</h6>
+                            <h2 class="mb-0 text-info">$<%= parseFloat(summary.approvedAmount).toFixed(2) %></h2>
+                        </div></div>
+                    </div>
+                </div>
+
+                <!-- Filters -->
+                <div class="card fm-stat-card mb-4">
+                    <div class="card-body">
+                        <form method="GET" action="/team-leader/expenses" class="row g-3 align-items-end">
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold">Status</label>
+                                <select name="status" class="form-select">
+                                    <option value="all" <%= filters.status === 'all' ? 'selected' : '' %>>All</option>
+                                    <option value="pending" <%= filters.status === 'pending' ? 'selected' : '' %>>Pending</option>
+                                    <option value="approved" <%= filters.status === 'approved' ? 'selected' : '' %>>Approved</option>
+                                    <option value="rejected" <%= filters.status === 'rejected' ? 'selected' : '' %>>Rejected</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold">Date from</label>
+                                <input type="date" name="date_from" class="form-control" value="<%= filters.date_from %>">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold">Date to</label>
+                                <input type="date" name="date_to" class="form-control" value="<%= filters.date_to %>">
+                            </div>
+                            <div class="col-md-3">
+                                <button type="submit" class="btn btn-primary"><i class="fas fa-filter me-1"></i>Apply filters</button>
+                                <a href="/team-leader/expenses" class="btn btn-outline-secondary">Reset</a>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Expenses table -->
+                <div class="card fm-stat-card">
+                    <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-list me-2"></i>Expenses (<%= pagination.total %>)</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        <% if (expenses && expenses.length > 0) { %>
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Member</th>
+                                            <th>Description</th>
+                                            <th>Category</th>
+                                            <th>Date</th>
+                                            <th class="text-end">Amount</th>
+                                            <th>Status</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <% expenses.forEach(row => { %>
+                                            <tr>
+                                                <td>
+                                                    <div class="fw-bold"><%= row.first_name %> <%= row.last_name %></div>
+                                                    <small class="text-muted">@<%= row.username %></small>
+                                                </td>
+                                                <td><%= row.description %></td>
+                                                <td><span class="badge bg-light text-dark"><%= row.category %></span></td>
+                                                <td><%= new Date(row.date).toLocaleDateString() %></td>
+                                                <td class="text-end fw-bold">$<%= parseFloat(row.amount).toFixed(2) %></td>
+                                                <td>
+                                                    <span class="badge badge-pill bg-<%= row.status === 'approved' ? 'success' : row.status === 'rejected' ? 'danger' : 'warning' %>">
+                                                        <%= row.status %>
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <a href="/team-leader/expenses/view/<%= row.id %>" class="btn btn-sm btn-outline-primary" title="View">
+                                                        <i class="fas fa-eye"></i>
+                                                    </a>
+                                                    <% if (row.status === 'pending') { %>
+                                                        <form action="/team-leader/expenses/approve/<%= row.id %>" method="POST" class="d-inline"
+                                                            onsubmit="return confirm('Approve this expense?')">
+                                                            <button type="submit" class="btn btn-sm btn-success" title="Approve">
+                                                                <i class="fas fa-check"></i>
+                                                            </button>
+                                                        </form>
+                                                        <form action="/team-leader/expenses/reject/<%= row.id %>" method="POST" class="d-inline"
+                                                            onsubmit="return confirm('Reject this expense?')">
+                                                            <button type="submit" class="btn btn-sm btn-danger" title="Reject">
+                                                                <i class="fas fa-times"></i>
+                                                            </button>
+                                                        </form>
+                                                    <% } %>
+                                                </td>
+                                            </tr>
+                                        <% }); %>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Pagination -->
+                            <% if (pagination.totalPages > 1) { %>
+                                <div class="card-footer bg-transparent">
+                                    <nav>
+                                        <ul class="pagination pagination-sm mb-0">
+                                            <% for (let p = 1; p <= pagination.totalPages; p++) { %>
+                                                <li class="page-item <%= p === pagination.page ? 'active' : '' %>">
+                                                    <a class="page-link" href="/team-leader/expenses?status=<%= filters.status %>&date_from=<%= filters.date_from %>&date_to=<%= filters.date_to %>&page=<%= p %>"><%= p %></a>
+                                                </li>
+                                            <% } %>
+                                        </ul>
+                                    </nav>
+                                </div>
+                            <% } %>
+                        <% } else { %>
+                            <div class="text-center py-5">
+                                <i class="fas fa-receipt fa-3x text-muted mb-3"></i>
+                                <h5 class="text-muted">No Expenses</h5>
+                                <p class="text-muted mb-0">No expenses match these filters yet.</p>
+                            </div>
+                        <% } %>
+                    </div>
+                </div>
+            <% } %>
         </div>
     </div><!-- end fm-main -->
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        setTimeout(function() {
+            const alerts = document.querySelectorAll('.alert');
+            alerts.forEach(alert => {
+                const bsAlert = new bootstrap.Alert(alert);
+                bsAlert.close();
+            });
+        }, 5000);
+    </script>
 </body>
 </html>

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= title %></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .fm-card { border: none; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.05); }
+    </style>
+</head>
+<body>
+    <%- include('../../partials/sidebar', { user: user, currentPage: 'expenses', notificationCount: typeof notificationCount !== 'undefined' ? notificationCount : 0 }) %>
+    <div class="fm-main">
+        <nav class="fm-topbar">
+            <div class="fm-topbar-left">
+                <a class="fm-topbar-brand" href="/team-member/dashboard">
+                    <span class="fm-topbar-brand-icon"><i class="fas fa-chart-line"></i></span>
+                    <span class="fm-topbar-brand-text">FinMate</span>
+                </a>
+                <button class="fm-topbar-hamburger" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
+                <span class="fm-topbar-title">Add Expense</span>
+            </div>
+            <div class="fm-topbar-right">
+                <a href="/auth/logout" class="logout-link"><i class="fas fa-sign-out-alt"></i></a>
+            </div>
+        </nav>
+
+        <div class="container-fluid py-4">
+
+            <% if (typeof error !== 'undefined' && error) { %>
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <i class="fas fa-exclamation-triangle me-2"></i><%= error %>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            <% } %>
+
+            <% if (!team) { %>
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    You are not assigned to a team yet. Ask an administrator to add you, then submit team expenses.
+                </div>
+            <% } %>
+
+            <div class="card fm-card">
+                <div class="card-header bg-transparent">
+                    <h5 class="mb-0"><i class="fas fa-plus-circle text-primary me-2"></i>Submit a Team Expense</h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST" action="/team-member/expenses/add">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Amount *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+                                    <input type="number" name="amount" class="form-control" min="0.01" step="0.01"
+                                        value="<%= formData.amount || '' %>" required>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Category *</label>
+                                <select name="category" class="form-select" required>
+                                    <option value="">Choose a category</option>
+                                    <% categories.forEach(c => { %>
+                                        <option value="<%= c %>" <%= formData.category === c ? 'selected' : '' %>><%= c %></option>
+                                    <% }); %>
+                                </select>
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label fw-bold">Description *</label>
+                                <input type="text" name="description" class="form-control"
+                                    value="<%= formData.description || '' %>" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">Date</label>
+                                <input type="date" name="date" class="form-control" value="<%= formData.date || '' %>">
+                                <div class="form-text">Defaults to today.</div>
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <button type="submit" class="btn btn-primary" <%= team ? '' : 'disabled' %>>
+                                <i class="fas fa-paper-plane me-1"></i>Submit for approval
+                            </button>
+                            <a href="/team-member/expenses" class="btn btn-outline-secondary">Back to my expenses</a>
+                        </div>
+                        <% if (team) { %>
+                            <p class="text-muted small mt-2 mb-0">Your expense goes to your team leader for review, in <strong><%= team.name %></strong>.</p>
+                        <% } %>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div><!-- end fm-main -->
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        setTimeout(function() {
+            const alerts = document.querySelectorAll('.alert');
+            alerts.forEach(alert => { new bootstrap.Alert(alert).close(); });
+        }, 5000);
+    </script>
+</body>
+</html>

@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= title %></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .fm-card { border: none; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.05); }
+        .report-bar { background-color: #4e73df; }
+    </style>
+</head>
+<body>
+    <%- include('../../partials/sidebar', { user: user, currentPage: 'reports' }) %>
+    <div class="fm-main">
+        <nav class="fm-topbar">
+            <div class="fm-topbar-left">
+                <a class="fm-topbar-brand" href="/team-leader/dashboard">
+                    <span class="fm-topbar-brand-icon"><i class="fas fa-chart-line"></i></span>
+                    <span class="fm-topbar-brand-text">FinMate</span>
+                </a>
+                <button class="fm-topbar-hamburger" onclick="toggleSidebar()"><i class="fas fa-bars"></i></button>
+                <span class="fm-topbar-title">Team Reports</span>
+            </div>
+            <div class="fm-topbar-right">
+                <a href="/team-leader/notifications"><i class="fas fa-bell"></i></a>
+                <a href="/auth/logout" class="logout-link"><i class="fas fa-sign-out-alt"></i></a>
+            </div>
+        </nav>
+
+        <div class="container-fluid py-4">
+            <% if (typeof error !== 'undefined' && error) { %>
+                <div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i><%= error %></div>
+            <% } %>
+
+            <% if (!teamId) { %>
+                <div class="alert alert-warning">
+                    <h5><i class="fas fa-exclamation-triangle me-2"></i>No Team Assigned</h5>
+                    <p class="mb-0">You are not assigned to lead any team, so there is nothing to report on.</p>
+                </div>
+            <% } else { %>
+
+                <!-- Headline -->
+                <div class="row mb-4">
+                    <div class="col-md-4 mb-3">
+                        <div class="card fm-card"><div class="card-body">
+                            <h6 class="text-uppercase text-muted fw-bold">Team expenses</h6>
+                            <h2 class="text-primary mb-0"><%= report.totals.expenses %></h2>
+                        </div></div>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <div class="card fm-card"><div class="card-body">
+                            <h6 class="text-uppercase text-muted fw-bold">Total submitted</h6>
+                            <h2 class="text-success mb-0">$<%= parseFloat(report.totals.amount).toFixed(2) %></h2>
+                        </div></div>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <div class="card fm-card"><div class="card-body">
+                            <h6 class="text-uppercase text-muted fw-bold">Team budgets</h6>
+                            <h2 class="text-info mb-0"><%= report.budgets.length %></h2>
+                        </div></div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <!-- Spend per category -->
+                    <div class="col-lg-6 mb-4">
+                        <div class="card fm-card h-100">
+                            <div class="card-header bg-transparent">
+                                <h5 class="mb-0"><i class="fas fa-tags text-primary me-2"></i>Spend per category</h5>
+                            </div>
+                            <div class="card-body p-0">
+                                <% if (report.categories.length > 0) { %>
+                                    <table class="table table-sm align-middle mb-0">
+                                        <thead class="table-light"><tr>
+                                            <th>Category</th><th class="text-end">Expenses</th><th class="text-end">Submitted</th><th class="text-end">Approved</th>
+                                        </tr></thead>
+                                        <tbody>
+                                            <% report.categories.forEach(row => { %>
+                                                <tr>
+                                                    <td><%= row.category %></td>
+                                                    <td class="text-end"><%= Number(row.expense_count) || 0 %></td>
+                                                    <td class="text-end">$<%= (parseFloat(row.total_amount) || 0).toFixed(2) %></td>
+                                                    <td class="text-end">$<%= (parseFloat(row.approved_amount) || 0).toFixed(2) %></td>
+                                                </tr>
+                                            <% }); %>
+                                        </tbody>
+                                    </table>
+                                <% } else { %>
+                                    <p class="text-muted text-center py-4 mb-0">No expenses in this team yet.</p>
+                                <% } %>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Spend per member -->
+                    <div class="col-lg-6 mb-4">
+                        <div class="card fm-card h-100">
+                            <div class="card-header bg-transparent">
+                                <h5 class="mb-0"><i class="fas fa-user-friends text-primary me-2"></i>Spend per member</h5>
+                            </div>
+                            <div class="card-body p-0">
+                                <% if (report.members.length > 0) { %>
+                                    <table class="table table-sm align-middle mb-0">
+                                        <thead class="table-light"><tr>
+                                            <th>Member</th><th class="text-end">Expenses</th><th class="text-end">Submitted</th><th class="text-end">Approved</th>
+                                        </tr></thead>
+                                        <tbody>
+                                            <% report.members.forEach(row => { %>
+                                                <tr>
+                                                    <td><%= row.name %> <small class="text-muted">@<%= row.username %></small></td>
+                                                    <td class="text-end"><%= Number(row.expense_count) || 0 %></td>
+                                                    <td class="text-end">$<%= (parseFloat(row.total_amount) || 0).toFixed(2) %></td>
+                                                    <td class="text-end">$<%= (parseFloat(row.approved_amount) || 0).toFixed(2) %></td>
+                                                </tr>
+                                            <% }); %>
+                                        </tbody>
+                                    </table>
+                                <% } else { %>
+                                    <p class="text-muted text-center py-4 mb-0">No members in this team yet.</p>
+                                <% } %>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Monthly trend -->
+                    <div class="col-lg-6 mb-4">
+                        <div class="card fm-card h-100">
+                            <div class="card-header bg-transparent">
+                                <h5 class="mb-0"><i class="fas fa-chart-line text-primary me-2"></i>Monthly trend</h5>
+                            </div>
+                            <div class="card-body p-0">
+                                <% if (report.monthly.length > 0) { %>
+                                    <table class="table table-sm align-middle mb-0">
+                                        <thead class="table-light"><tr>
+                                            <th>Month</th><th class="text-end">Expenses</th><th class="text-end">Total</th>
+                                        </tr></thead>
+                                        <tbody>
+                                            <% report.monthly.forEach(row => { %>
+                                                <tr>
+                                                    <td><%= row.month %></td>
+                                                    <td class="text-end"><%= Number(row.expense_count) || 0 %></td>
+                                                    <td class="text-end">$<%= (parseFloat(row.total_amount) || 0).toFixed(2) %></td>
+                                                </tr>
+                                            <% }); %>
+                                        </tbody>
+                                    </table>
+                                <% } else { %>
+                                    <p class="text-muted text-center py-4 mb-0">No monthly history yet.</p>
+                                <% } %>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Budget consumption -->
+                    <div class="col-lg-6 mb-4">
+                        <div class="card fm-card h-100">
+                            <div class="card-header bg-transparent">
+                                <h5 class="mb-0"><i class="fas fa-wallet text-primary me-2"></i>Budget consumption</h5>
+                            </div>
+                            <div class="card-body p-0">
+                                <% if (report.budgets.length > 0) { %>
+                                    <table class="table table-sm align-middle mb-0">
+                                        <thead class="table-light"><tr>
+                                            <th>Budget</th><th class="text-end">Amount</th><th class="text-end">Spent</th><th style="width: 140px;">Use</th>
+                                        </tr></thead>
+                                        <tbody>
+                                            <% report.budgets.forEach(budget => { %>
+                                                <% const amount = parseFloat(budget.amount) || 0; %>
+                                                <% const spent = parseFloat(budget.spent) || 0; %>
+                                                <% const pct = amount > 0 ? Math.min(100, Math.round((spent / amount) * 100)) : 0; %>
+                                                <tr>
+                                                    <td><%= budget.title || budget.category %> <small class="text-muted">(<%= budget.period %>)</small></td>
+                                                    <td class="text-end">$<%= amount.toFixed(2) %></td>
+                                                    <td class="text-end">$<%= spent.toFixed(2) %></td>
+                                                    <td>
+                                                        <div class="progress" style="height: 8px;">
+                                                            <div class="progress-bar report-bar" role="progressbar" style="width: <%= pct %>%"></div>
+                                                        </div>
+                                                        <small class="text-muted"><%= pct %>% used</small>
+                                                    </td>
+                                                </tr>
+                                            <% }); %>
+                                        </tbody>
+                                    </table>
+                                <% } else { %>
+                                    <p class="text-muted text-center py-4 mb-0">No team budgets yet.</p>
+                                <% } %>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            <% } %>
+        </div>
+    </div><!-- end fm-main -->
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
